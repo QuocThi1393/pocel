@@ -484,6 +484,7 @@ function tickTimer() {
   $('tsec').textContent = left + 's';
   $('tbar').style.width = Math.min(100, (left / 36) * 100) + '%';
   $('timer').classList.toggle('low', left <= 5);
+  if ($('mTbar')) { $('mTbar').style.width = Math.min(100, (left / 36) * 100) + '%'; $('mTsec').textContent = left + 's'; $('mTbar').parentElement.classList.toggle('low', left <= 5); }
   checkTimeout();
 }
 
@@ -492,6 +493,7 @@ let raf = 0;
 function render() { cancelAnimationFrame(raf); raf = requestAnimationFrame(doRender); }
 function doRender() {
   if (!S.me) return;
+  if (isMobile()) { mRender(); notify(); return; }
   const sw = $('sheet'); const top = sw.scrollTop; const left = sw.scrollLeft;
   const focused = document.activeElement && sw.contains(document.activeElement) ? document.activeElement.id : null;
   const keep = {}; for (const id of ['nap', 'xin', 'day', 'xinWho', 'newU', 'newP', 'injN']) { const e = $(id); if (e) keep[id] = e.value; }
@@ -537,6 +539,7 @@ function bossSheet() {
   return grid(30, cells);
 }
 document.addEventListener('keydown', (e) => {
+  if (isMobile()) return;
   let b = $('boss');
   if (e.key === ' ' && b) { e.preventDefault(); b.remove(); return; }
   if (e.key !== 'Escape' || b) return;
@@ -595,6 +598,257 @@ $('chatForm').onsubmit = run(async (e) => {
   await db.add('chat', { at: now(), name: S.profile ? S.profile.name : S.watchName || 'Khách', text: v.slice(0, 300), watch: !myUid() });
 });
 
+// ---------- phone layout (no disguise) ----------
+const PHONE = matchMedia('(max-width: 760px)');
+function isMobile() { return PHONE.matches; }
+function applyLayout() {
+  document.body.classList.toggle('is-mobile', isMobile());
+  $('mob').hidden = !isMobile();
+  if (!isMobile()) { const m = $('mMenu'); if (m) m.hidden = true; }
+  render();
+}
+PHONE.addEventListener('change', applyLayout);
+Object.assign(S, { mTab: 'table', mRaise: 1, mChatSeen: null });
+
+const M_POS = [[50, 85], [12, 68], [12, 30], [50, 9], [88, 30], [88, 68]];
+const M_BET = [[0, -74], [52, 0], [52, 0], [0, 58], [-52, 0], [-52, 0]];
+const M_LAYOUT = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+function mCard(c, cls = '') {
+  if (!c) return `<div class="mc back ${cls}"></div>`;
+  const r = c[0] === 'T' ? '10' : c[0];
+  return `<div class="mc ${cls}${'hd'.includes(c[1]) ? ' red' : ''}"><span class="r">${r}</span><span class="s">${SUIT[c[1]]}</span></div>`;
+}
+const mSlot = (cls = '') => `<div class="mc slot ${cls}"></div>`;
+const mPending = () => S.txs.filter(canApprove);
+const STREET_VI = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River' };
+
+function mTableView() {
+  const st = state(); const v = G.viewFor(st, myUid()); const n = st.seats.length;
+  const playing = STREETS.includes(st.phase);
+  const meIdx = Math.max(0, st.seats.findIndex((s) => s.uid === myUid()));
+  const bbIdx = n ? (st.dealer + 1) % n : -1;
+  const winners = st.phase === 'ended' && st.result ? new Set(st.result.awards.map((a) => a.uid)) : new Set();
+  let h = '<div class="mtablewrap"><div class="mfelt">';
+  v.seats.forEach((s, i) => {
+    const raw = st.seats[i]; const rel = (i - meIdx + n) % n; const p = M_LAYOUT[n][rel];
+    const [x, y] = M_POS[p]; const [bx, by] = M_BET[p];
+    const isMe = s.uid === myUid(); const turn = playing && st.toAct === i; const folded = raw.inHand && raw.folded;
+    const cls = (turn ? ' turn' : '') + (folded ? ' fold' : '') + (winners.has(s.uid) ? ' won' : '');
+    let tag = '';
+    if (st.handNo && n > 1 && i === st.dealer) tag = '<span class="tag">D·SB</span>';
+    else if (st.handNo && n > 1 && i === bbIdx) tag = '<span class="tag bb">BB</span>';
+    let sub = '';
+    if (folded) sub = 'Bỏ bài';
+    else if (playing && !raw.inHand) sub = 'Chờ ván sau';
+    else if (playing && raw.allIn) sub = 'All-in';
+    else if (!playing) sub = raw.ready ? 'Sẵn sàng' : 'Chưa sẵn sàng';
+    let hole = '';
+    if (raw.inHand && !folded) {
+      hole = isMe ? `<div class="hole mine">${s.cards.map((c) => mCard(c, 'big')).join('')}</div>`
+        : `<div class="hole">${s.cards.map((c) => mCard(c, 'sm')).join('')}</div>`;
+    } else if (!isMe) hole = '<div class="hole"></div>';
+    const by2 = isMe && !(raw.inHand && !folded) ? -34 : by;
+    h += `<div class="mseat${cls}" style="left:${x}%;top:${y}%">${hole}
+      <div class="plate">${tag}<div class="nm">${isMe ? 'Bạn' : esc(s.name)}</div><div class="st">${s.stack}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>
+      ${playing && s.bet ? `<span class="bet" style="transform:translate(${bx}px,${by2}px)">● ${s.bet}</span>` : ''}</div>`;
+  });
+  let label;
+  if (playing) label = STREET_VI[st.phase];
+  else if (st.phase === 'ended' && st.result) {
+    const nm = (uid) => (st.seats.find((x) => x.uid === uid) || {}).name || '?';
+    label = `Hết ván #${st.handNo}<br>` + st.result.awards.map((a) => `${esc(nm(a.uid))} thắng ${a.amount}${a.hand ? ' · ' + esc(a.hand) : ''}`).join('<br>');
+  } else label = n ? 'Chờ mọi người bấm Sẵn sàng<br>(cần ít nhất 2 người)' : 'Chưa có ai vào bàn';
+  const board = st.handNo && (playing || st.phase === 'ended') ? [0, 1, 2, 3, 4].map((k) => (v.board[k] ? mCard(v.board[k]) : mSlot())).join('') : '';
+  const canSit = myUid() && !mySeat() && n < 6;
+  h += `<div class="mcenter"><div class="mstreet">${label}</div>${board ? `<div class="mboard">${board}</div>` : ''}${playing || st.phase === 'ended' ? `<div class="mpot">Pot <b>${v.pot}</b></div>` : ''}
+    ${canSit ? '<button class="mbtn pri msit" data-m="sit">Vào bàn</button>' : ''}${!myUid() ? '<div class="mstreet">Bạn đang xem · không thấy bài tẩy</div>' : ''}</div>`;
+  return h + '</div></div>';
+}
+
+function mActions() {
+  const el = $('mAct');
+  if (S.mTab !== 'table') { el.hidden = true; return; }
+  el.hidden = false;
+  const st = state(); const s = mySeat(); const playing = STREETS.includes(st.phase);
+  const timer = `<div class="mtimer"><i id="mTbar" style="width:100%"></i></div>`;
+  const toActName = playing && st.toAct >= 0 ? st.seats[st.toAct].name : '';
+  if (!s) {
+    el.innerHTML = playing ? `${timer}<div class="mtrow"><span>Đang chờ <b>${esc(toActName)}</b></span><span><b id="mTsec">36s</b></span></div>`
+      : `<div class="mtrow"><span>${myUid() ? (st.seats.length >= 6 ? 'Bàn đã đủ 6 người.' : 'Bạn chưa vào bàn.') : 'Bạn đang xem bàn.'}</span></div>
+        ${myUid() && st.seats.length < 6 ? '<button class="mend" data-m="sit">Vào bàn</button>' : ''}`;
+    return;
+  }
+  if (playing && !s.inHand) {
+    el.innerHTML = `${timer}<div class="mtrow"><span>Bạn vào ván sau · đang chờ <b>${esc(toActName)}</b></span><span><b id="mTsec">36s</b></span></div>`;
+    return;
+  }
+  if (!playing) {
+    const r = st.result; const d = r && r.deltas ? r.deltas[myUid()] : undefined;
+    const readyN = st.seats.filter((x) => x.ready).length;
+    const iWonByFold = st.phase === 'ended' && r && !s.shown && r.awards.some((a) => a.uid === myUid()) && !r.awards.some((a) => a.hand);
+    el.innerHTML = `<div class="mtrow"><span>${d !== undefined ? `Hết ván · bạn <b class="${d >= 0 ? 'plus' : 'minus'}">${d > 0 ? '+' : ''}${d}</b>` : 'Giữa các ván'}</span><span>${readyN}/${st.seats.length} sẵn sàng</span></div>
+      <div class="mbetween"><button class="mab" data-go="chip">Nạp chip</button><button class="mab" data-go="chip">Xin chip</button>${iWonByFold ? '<button class="mab" data-m="show">Lật bài</button>' : ''}<button class="mab" data-m="leave">Rời bàn</button></div>
+      <button class="mend" data-m="ready" ${s.ready ? 'disabled' : ''}>${s.ready ? 'Đã sẵn sàng · chờ người khác' : 'Sẵn sàng'}</button>`;
+    return;
+  }
+  const myTurn = st.toAct >= 0 && st.seats[st.toAct].uid === myUid();
+  const lg = myTurn ? G.legal(st) : null;
+  if (S.pick && (!lg || (S.pick === 'check' && !lg.check) || (S.pick === 'call' && !lg.call) || (S.pick === 'raise' && !lg.canRaise))) S.pick = null;
+  const max = lg ? Math.max(1, lg.raiseMax - (lg.call || 0)) : 1;
+  S.mRaise = Math.min(Math.max(1, Math.floor(S.mRaise) || 1), max);
+  const b = (a, label, small, ok) => `<button class="mab${a === 'fold' ? ' fold' : ''}" data-a="${a}" aria-pressed="${S.pick === a}" ${ok ? '' : 'disabled'}>${label}<small>${small || '&nbsp;'}</small></button>`;
+  el.innerHTML = `${timer}<div class="mtrow"><span>${myTurn ? 'Đến lượt bạn · chọn rồi bấm Kết thúc lượt' : `Đang chờ <b>${esc(toActName)}</b>`}</span><span><b id="mTsec">36s</b></span></div>
+    <div class="mabtns">${b('check', 'Xem', lg && !lg.check ? 'đã có tố' : '', lg && lg.check)}${b('call', 'Theo', lg && lg.call ? lg.call : '', lg && lg.call > 0)}${b('raise', 'Tố', lg ? '+' + S.mRaise : '', lg && lg.canRaise)}${b('allin', 'All-in', s.stack, !!lg)}${b('fold', 'Bỏ bài', '', !!lg)}</div>
+    <div class="mraise" ${S.pick === 'raise' && lg ? '' : 'hidden'}>
+      <button class="q" data-q="2">+2</button><button class="q" data-q="10">+10</button>
+      <input type="range" id="mRr" min="1" max="${max}" value="${S.mRaise}" aria-label="Số chip tố thêm">
+      <input type="number" id="mRn" min="1" max="${max}" value="${S.mRaise}" inputmode="numeric" aria-label="Số chip tố thêm">
+    </div>
+    <button class="mend" data-m="end" ${myTurn ? '' : 'disabled'}>Kết thúc lượt</button>`;
+}
+
+function mChipView() {
+  const users = S.users.filter((u) => u.role !== 'spectator');
+  const vals = users.map((u) => [u, balanceOf(u)]).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...vals.map((x) => x[1]));
+  const bank = S.bank || { chips: 0, total: 0 };
+  let h = `<div class="mpad"><div class="mbox"><h3>Chip của mọi người</h3><div class="mbars">${vals.map(([u, val]) => `<div class="mbar${u.id === myUid() ? ' me' : ''}"><span>${u.id === myUid() ? 'Bạn' : esc(u.name)}</span><span class="t"><i style="width:${Math.max(0, val) / max * 100}%"></i></span><span class="v">${val}</span></div>`).join('')}</div>
+    <div class="mrow msmall mmuted" style="margin-top:10px"><span class="mgrow">Ngân hàng</span><b style="color:var(--m-gold)">${bank.chips}</b>&nbsp;/ ${bank.total}</div></div>`;
+  if (myUid()) {
+    const s = mySeat(); const locked = s && s.inHand && inHand(); const dis = locked ? 'disabled' : '';
+    const others = S.users.filter((u) => u.id !== myUid()).map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+    h += `<div class="mbox"><h3>Giao dịch chip</h3><div class="msmall mmuted" style="margin-bottom:8px">${locked ? 'Đang trong ván: khóa đến khi hết ván.' : 'Chỉ làm được giữa các ván.'}</div>
+      <div class="msmall mmuted">Nạp từ ngân hàng · tối thiểu 40, bội số 20 · admin duyệt</div>
+      <div class="mfield"><input id="mNap" type="number" inputmode="numeric" min="40" step="20" value="40" ${dis} aria-label="Số chip nạp"><button class="mbtn pri" data-req="topup" ${dis}>Nạp</button></div>
+      <div class="msmall mmuted">Xin chip · tối thiểu 20, bội số 10 · người được xin duyệt</div>
+      <div class="mfield"><select id="mXinWho" ${dis} aria-label="Xin từ ai">${others}</select><input id="mXin" type="number" inputmode="numeric" min="20" step="10" value="20" ${dis} aria-label="Số chip xin" style="max-width:84px"><button class="mbtn pri" data-req="gift" ${dis || (others ? '' : 'disabled')}>Xin</button></div>
+      <div class="msmall mmuted">Đẩy về ngân hàng · bội số 20, còn lại ít nhất 20 · admin duyệt</div>
+      <div class="mfield" style="margin-bottom:0"><input id="mDay" type="number" inputmode="numeric" min="20" step="20" value="20" ${dis} aria-label="Số chip đẩy"><button class="mbtn" data-req="push" ${dis}>Đẩy</button></div></div>`;
+    const pend = mPending();
+    const what = (x) => x.type === 'gift' ? `xin bạn ${x.amount}` : x.type === 'topup' ? (x.uid === myUid() ? `(bạn) nạp ${x.amount}` : `nạp ${x.amount}`) : `đẩy ${x.amount} về ngân hàng`;
+    h += `<div class="mbox"><h3>Chờ bạn duyệt</h3><div class="mlist">${pend.length ? pend.map((x) => `<div class="mli"><span class="mgrow">${esc(x.name)} ${what(x)}</span><button class="mbtn sm" data-no="${x.id}">Từ chối</button><button class="mbtn sm pri" data-yes="${x.id}">Duyệt</button></div>`).join('') : '<div class="msmall mmuted">Không có yêu cầu nào.</div>'}</div></div>`;
+    if (isAdmin()) h += '<div class="msmall mmuted" style="padding:0 4px">Tạo tài khoản và bơm chip vào ngân hàng: mở Pocel trên máy tính, sheet Admin.</div>';
+  }
+  const stl = { pending: ['w', 'Đang chờ'], approved: ['ok', 'Đã duyệt'], rejected: ['bad', 'Từ chối'], done: ['ok', 'Xong'] };
+  const adminId = (S.users.find((u) => u.role === 'admin') || {}).id;
+  h += `<div class="mbox"><h3>Lịch sử giao dịch · công khai</h3><div class="mlist msmall">${S.txs.slice(0, 50).map((x) => {
+    let what = `${esc(x.name)} ${TX_VI[x.type].toLowerCase()}`;
+    if (x.type === 'gift') what = `${esc(x.name)} xin ${esc(x.toName)}`;
+    if (x.type === 'create') what = `Tạo tài khoản ${esc(x.note || '')}`;
+    if (x.type === 'topup' && x.uid === adminId) what = `${esc(x.name)} nạp cho chính mình`;
+    const p = stl[x.status] || ['', x.status];
+    return `<div class="mli"><span class="mmuted">${ddmm(x.at)} ${hhmm(x.at)}</span><span class="mgrow">${what}</span><b>${x.amount}</b><span class="mpill ${p[0]}">${p[1]}</span></div>`;
+  }).join('') || '<div class="mmuted">Chưa có giao dịch.</div>'}</div></div></div>`;
+  return h;
+}
+
+function mHistView() {
+  const months = [...new Set([monthOf(now()), ...S.hands.map((x) => x.month)])].sort().reverse();
+  const list = S.hands.filter((x) => x.month === S.month);
+  const who = myUid();
+  const total = list.reduce((a, x) => a + ((x.deltas || {})[who] || 0), 0);
+  const won = list.filter((x) => who && (x.deltas || {})[who] > 0).length;
+  let rows = ''; let day = '';
+  for (const x of list) {
+    const d = ddmm(x.at); if (d !== day) { day = d; rows += `<div class="mdaysep">${d}/${new Date(x.at).getFullYear()}</div>`; }
+    const dv = who ? (x.deltas || {})[who] : undefined;
+    rows += `<div class="mli"><span class="mmuted msmall">#${x.handNo}</span><span class="mgrow"><b>${esc(x.winners.join(', '))}</b> · <span class="msmall mmuted">${esc(x.hand)}</span><br><span class="msmall mmuted">${hhmm(x.at)} · pot ${x.pot}</span></span>${dv === undefined ? '' : `<span class="${dv > 0 ? 'plus' : dv < 0 ? 'minus' : 'mmuted'}">${dv > 0 ? '+' : ''}${dv}</span>`}</div>`;
+  }
+  return `<div class="mpad"><div class="mbox"><div class="mrow"><span class="mgrow"><select id="mMonth" class="mselect" aria-label="Tháng">${months.map((m) => `<option value="${m}" ${m === S.month ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select><br><span class="msmall mmuted">${who ? `Thắng ${won}/${list.length} ván` : `${list.length} ván`}</span></span>
+    ${who ? `<span class="${total >= 0 ? 'plus' : 'minus'}" style="font-size:22px">${total >= 0 ? '+' : ''}${total}</span>` : ''}</div></div>
+    <div class="mbox"><div class="mlist">${rows || '<div class="msmall mmuted">Chưa có ván nào trong tháng này.</div>'}</div></div></div>`;
+}
+
+function mDrawChat() {
+  const m = $('mMsgs');
+  const stick = m.scrollTop + m.clientHeight >= m.scrollHeight - 30;
+  const myName = S.profile ? S.profile.name : S.watchName;
+  m.innerHTML = S.chat.slice().reverse().map((x) => x.sys ? `<div class="mm sys">${esc(x.text)}</div>`
+    : `<div class="mm${x.name === myName ? ' me' : ''}"><div class="n">${esc(x.name)}${x.watch ? ' (xem)' : ''}<small>${hhmm(x.at)}</small></div>${esc(x.text)}</div>`).join('');
+  if (stick) m.scrollTop = m.scrollHeight;
+}
+
+function mRender() {
+  const view = document.querySelector('.mview'); const top = view.scrollTop;
+  const act = document.activeElement; const focusId = act && $('mob').contains(act) ? act.id : null;
+  const keep = {}; for (const id of ['mNap', 'mXin', 'mDay', 'mXinWho']) { const e = $(id); if (e) keep[id] = e.value; }
+  const st = state(); const t = S.mTab;
+  const name = S.profile ? S.profile.name : S.watchName || 'Khách';
+  $('mSub').textContent = `Ván #${st.handNo} · Blind 1/2`;
+  const bal = myUid() ? balanceOf({ id: myUid(), balance: S.profile ? S.profile.balance : 0 }) : null;
+  $('mChips').innerHTML = `${bal === null ? '<b>Xem</b>' : `<b>${bal}</b> chip`}<small>Ngân hàng ${S.bank ? S.bank.chips : 0}</small>`;
+  $('mAv').textContent = (name[0] || '?').toUpperCase();
+  $('mMenuName').innerHTML = `<b>${esc(name)}</b><div class="msmall mmuted">${isAdmin() ? 'Admin' : myUid() ? 'Người chơi' : 'Người xem'}</div>`;
+  const pend = mPending().length;
+  $('mBellN').hidden = !pend; $('mBellN').textContent = pend; $('mBell').hidden = !myUid();
+  $('mChipDot').hidden = !pend;
+  const latest = S.chat.find((x) => !x.sys);
+  if (S.mChatSeen === null && S.chat.length) S.mChatSeen = latest ? latest.at : 0;
+  if (t === 'chat' && latest) S.mChatSeen = latest.at;
+  $('mChatDot').hidden = !(latest && S.mChatSeen !== null && latest.at > S.mChatSeen);
+  for (const [k, id] of [['table', 'mvTable'], ['chat', 'mvChat'], ['chip', 'mvChip'], ['hist', 'mvHist']]) $(id).hidden = t !== k;
+  document.querySelectorAll('#mTabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
+  if (t === 'table') $('mvTable').innerHTML = mTableView();
+  if (t === 'chip') $('mvChip').innerHTML = mChipView();
+  if (t === 'hist') $('mvHist').innerHTML = mHistView();
+  mDrawChat();
+  mActions();
+  for (const id in keep) { const e = $(id); if (e && !e.disabled) e.value = keep[id]; }
+  if (focusId && $(focusId)) $(focusId).focus();
+  view.scrollTop = top;
+  tickTimer();
+}
+function mTab(t) { S.mTab = t; $('mMenu').hidden = true; document.querySelector('.mview').scrollTop = 0; mRender(); if (t === 'chat') { const m = $('mMsgs'); m.scrollTop = m.scrollHeight; } }
+function mSetRaise(v) {
+  S.mRaise = Math.floor(Number(v)) || 1;
+  const r = $('mRr'); const max = r ? Number(r.max) : 1;
+  S.mRaise = Math.min(Math.max(1, S.mRaise), max);
+  if (r) r.value = S.mRaise;
+  const n = $('mRn'); if (n && document.activeElement !== n) n.value = S.mRaise;
+  const sm = document.querySelector('#mAct [data-a="raise"] small'); if (sm) sm.textContent = '+' + S.mRaise;
+}
+$('mTabs').onclick = (e) => { const b = e.target.closest('button'); if (b) mTab(b.dataset.t); };
+$('mBell').onclick = () => mTab('chip');
+$('mAv').onclick = () => { const m = $('mMenu'); m.hidden = !m.hidden; $('mAv').setAttribute('aria-expanded', !m.hidden); };
+document.addEventListener('click', (e) => { if (!e.target.closest('#mMenu,#mAv') && $('mMenu')) $('mMenu').hidden = true; });
+$('mLogout').onclick = run(async () => { $('mMenu').hidden = true; await auth.signOut(); });
+$('mob').addEventListener('click', run(async (e) => {
+  const a = e.target.closest('#mAct [data-a]');
+  if (a && !a.disabled) { S.pick = a.dataset.a; mActions(); tickTimer(); return; }
+  const g = e.target.closest('[data-go]'); if (g) { mTab(g.dataset.go); return; }
+  const q = e.target.closest('[data-q]'); if (q) { mSetRaise(S.mRaise + Number(q.dataset.q)); if ($('mRn')) $('mRn').value = S.mRaise; return; }
+  const m = e.target.closest('[data-m]');
+  if (m && !m.disabled) {
+    const k = m.dataset.m;
+    if (k === 'sit') await sit();
+    if (k === 'leave') await leave();
+    if (k === 'ready') await ready();
+    if (k === 'show') await showCards();
+    if (k === 'end') { $('amt').value = S.mRaise; await endTurn(); }
+    return;
+  }
+  const r = e.target.closest('[data-req]');
+  if (r) {
+    const type = r.dataset.req;
+    const amt = type === 'topup' ? $('mNap').value : type === 'gift' ? $('mXin').value : $('mDay').value;
+    await request(type, amt, type === 'gift' ? $('mXinWho').value : null);
+    return;
+  }
+  const y = e.target.closest('[data-yes]'); if (y) { await decide(y.dataset.yes, true); return; }
+  const n = e.target.closest('[data-no]'); if (n) await decide(n.dataset.no, false);
+}));
+$('mob').addEventListener('input', (e) => {
+  if (e.target.id === 'mRr' || e.target.id === 'mRn') { S.pick = 'raise'; mSetRaise(e.target.value); document.querySelectorAll('#mAct [data-a]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.a === 'raise')); }
+});
+$('mob').addEventListener('change', (e) => { if (e.target.id === 'mMonth') { S.month = e.target.value; mRender(); } });
+$('mChatForm').onsubmit = run(async (e) => {
+  e.preventDefault();
+  const v = $('mChatIn').value.trim(); if (!v) return;
+  $('mChatIn').value = '';
+  await db.add('chat', { at: now(), name: S.profile ? S.profile.name : S.watchName || 'Khách', text: v.slice(0, 300), watch: !myUid() });
+  const m = $('mMsgs'); m.scrollTop = m.scrollHeight;
+});
+
 // ---------- login ----------
 let setupMode = false;
 async function showLogin() {
@@ -646,4 +900,5 @@ auth.onChange((u) => {
   w(db.watchCol('chat', { limit: 150 }, (rows) => { S.chat = rows; render(); }));
 });
 $('demoBar').hidden = !auth.demo;
+applyLayout();
 setInterval(tickTimer, 500);
