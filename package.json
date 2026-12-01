@@ -1,0 +1,6 @@
+{
+  "name": "pocel",
+  "private": true,
+  "description": "Pocel: poker for friends with a spreadsheet-style UI",
+  "scripts": { "test": "node --test test/engine.test.js" }
+}

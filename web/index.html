@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pocel</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="demo pad" id="demoBar" hidden>Chế độ chạy thử trên máy: dữ liệu chỉ nằm trong trình duyệt này. Mở nhiều tab để giả lập nhiều người chơi.</div>
+
+<div class="titlebar pad">
+  <span class="file" id="fileName">Pocel.xlsx</span><span style="opacity:.8">· Đã lưu</span>
+  <button class="who" id="whoBtn" aria-haspopup="true" aria-expanded="false"><span id="whoName">…</span><span class="avatar" id="whoAv">?</span><span aria-hidden="true">▾</span></button>
+  <div class="menu" id="menu" hidden>
+    <label for="disguise">Ngụy trang bài</label>
+    <select id="disguise"><option value="card">Lá bài (mặc định)</option><option value="icon">Icon</option><option value="code">Mã hàng</option><option value="num">Số liệu</option><option value="hash">Ẩn ####</option></select>
+    <label class="chk" for="office"><input type="checkbox" id="office"> Nhãn văn phòng</label>
+    <div class="hint">Phím <b>Esc</b>: mở báo cáo giả<br>Phím <b>Space</b>: quay lại bàn</div>
+    <button class="btn" id="logout">Đăng xuất</button>
+  </div>
+</div>
+
+<div class="ribbon pad" id="ribbon">
+  <div class="group" id="gAct" hidden>
+    <div class="row" id="acts">
+      <button class="btn act" data-a="check">Xem</button>
+      <button class="btn act" data-a="call">Theo</button>
+      <span class="raise"><button class="btn act" data-a="raise">Tố</button><input id="amt" type="number" min="1" value="1" aria-label="Số chip tố thêm"></span>
+      <button class="btn act" data-a="allin">All-in</button>
+      <button class="btn act fold" data-a="fold">Bỏ bài</button>
+      <button class="btn primary end" id="endTurn">Kết thúc lượt</button>
+    </div>
+    <div class="cap" id="actCap"></div>
+  </div>
+  <div class="group" id="gTimer" hidden>
+    <div class="row timer" id="timer"><span class="bar"><i id="tbar" style="width:100%"></i></span><span id="tsec">20s</span></div>
+    <div class="cap">Thời gian lượt</div>
+  </div>
+  <div class="group" id="gEnd" hidden>
+    <div class="row">
+      <button class="btn primary" id="ready">Sẵn sàng</button>
+      <button class="btn" data-jump="chip">Nạp chip</button>
+      <button class="btn" data-jump="chip">Xin chip</button>
+      <button class="btn" id="showCards" hidden>Lật bài</button>
+    </div>
+    <div class="cap">Giữa các ván</div>
+  </div>
+  <div class="group" id="gSeat">
+    <div class="row"><button class="btn primary" id="sitBtn">Vào bàn</button><button class="btn" id="leaveBtn">Rời bàn</button></div>
+    <div class="cap">Bàn</div>
+  </div>
+</div>
+
+<div class="fbar"><span class="ref" id="ref">A1</span><span class="fx">fx</span><span class="val" id="fval"></span></div>
+
+<div class="main">
+  <div class="sheetwrap" id="sheet"></div>
+  <aside class="side">
+    <section class="pane" aria-label="Chat">
+      <h3><span id="chatTitle">Chat bàn</span> <span class="muted" style="font-weight:400" id="chatCount"></span></h3>
+      <div class="msgs" id="msgs"></div>
+      <form class="chatin" id="chatForm"><input id="chatIn" maxlength="300" placeholder="Nhập tin nhắn…" aria-label="Tin nhắn" autocomplete="off"><button class="btn">Gửi</button></form>
+    </section>
+    <section class="pane" aria-label="Lịch sử ván">
+      <h3>Lịch sử ván <select id="month" aria-label="Tháng"></select></h3>
+      <div class="sum" id="sum"></div>
+      <div class="hands" id="hands"></div>
+    </section>
+  </aside>
+</div>
+
+<div class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-tab="table" aria-selected="true">Bàn chơi</button>
+  <button role="tab" data-tab="admin" class="adm" id="tabAdmin" hidden>Admin</button>
+</div>
+<div class="status pad"><span>Ngân hàng: <b id="sBank">0</b> chip</span><span>Blind: <b>1 / 2</b></span><span>Ván: <b id="sHand">#0</b></span><span id="sRole"></span></div>
+
+<div class="toasts" id="toasts"></div>
+
+<div class="login" id="login" hidden>
+  <form id="loginForm">
+    <div class="head" id="loginHead">Pocel · Đăng nhập</div>
+    <div class="body">
+      <div class="hint" id="loginHint"></div>
+      <label>Tên đăng nhập<input id="lu" autocomplete="username" required pattern="[a-zA-Z0-9_.\-]{2,20}"></label>
+      <label>Mật khẩu<input id="lp" type="password" autocomplete="current-password" required minlength="6"></label>
+      <div class="err" id="lerr"></div>
+      <button class="btn primary" id="lbtn">Đăng nhập</button>
+    </div>
+    <div class="alt" id="watchRow"><input id="wn" placeholder="Tên của bạn" aria-label="Tên người xem" maxlength="20"><button type="button" class="btn" id="watchBtn">Vào xem</button></div>
+  </form>
+</div>
+
+<script src="engine/hand.js"></script>
+<script src="engine/game.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

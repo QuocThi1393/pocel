@@ -1,0 +1,10 @@
+rules_version = '2';
+// Pocel chạy theo kiểu "tin nhau": ai đã đăng nhập (kể cả người xem) đều đọc/ghi được.
+// Giao diện không hiện bài của người khác, nhưng dữ liệu không bị khóa ở mức server.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
