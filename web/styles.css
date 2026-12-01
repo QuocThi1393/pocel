@@ -182,3 +182,4 @@ button,select,input{font:inherit;color:inherit}
 .empty{color:var(--muted);font-style:italic}
 .ready-tag{font-size:11px;color:var(--ok);font-weight:700}
 .cell-btn{padding:1px 8px;font-size:12px}
+.ic .blk{filter:grayscale(1) brightness(0)}

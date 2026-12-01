@@ -2,7 +2,7 @@
 import { db, auth } from './store.js';
 
 const G = globalThis.PocelGame;
-const TURN_MS = 20000;
+const TURN_MS = 36000;
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,7 +43,7 @@ function card(c, hide) {
   const r = RN(c[0]); const su = SU[c[1]];
   if (S.mode === 'icon') {
     const R = { A: '1️⃣', J: '💂', Q: '👸', K: '🤴', T: '🔟' }[c[0]] || (c[0] + '️⃣');
-    const X = { h: '❤️', d: '🔶', c: '🌳', s: '<span class="flip">🖤</span>' }[c[1]];
+    const X = { h: '❤️', d: '🔶', c: '<span class="blk">🌳</span>', s: '<span class="flip">🖤</span>' }[c[1]];
     return `<span class="ic">${R}${X}</span>`;
   }
   if (S.mode === 'code') return `<span class="cd">${su[1]}-${r}</span>`;
@@ -482,7 +482,7 @@ function tickTimer() {
   if (!d || !d.deadline) return;
   const left = Math.max(0, Math.ceil((d.deadline - now()) / 1000));
   $('tsec').textContent = left + 's';
-  $('tbar').style.width = Math.min(100, (left / 20) * 100) + '%';
+  $('tbar').style.width = Math.min(100, (left / 36) * 100) + '%';
   $('timer').classList.toggle('low', left <= 5);
   checkTimeout();
 }
