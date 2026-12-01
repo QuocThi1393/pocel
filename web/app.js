@@ -259,6 +259,9 @@ async function inject(n) {
 }
 async function firstRunSetup(username, pw) {
   const uid = await auth.signUpSelf(username, pw);
+  try { await setupTx(uid, username); } catch (e) { await auth.signOut(); throw e; }
+}
+async function setupTx(uid, username) {
   await db.tx(async (t) => {
     const b = await t.get('meta/bank');
     if (b) throw new Error('Game đã được thiết lập.');
@@ -596,13 +599,22 @@ $('chatForm').onsubmit = run(async (e) => {
 let setupMode = false;
 async function showLogin() {
   $('login').hidden = false;
-  const bank = await db.get('meta/bank').catch(() => null);
-  setupMode = !bank && !!(await Promise.resolve(true));
+  // Before sign-in Firebase may refuse the read; then we cannot tell, so offer setup as a link.
+  let bank = 'unknown';
+  try { bank = await db.get('meta/bank'); } catch { bank = 'unknown'; }
+  setupMode = bank === null;
+  $('setupLink').hidden = bank !== 'unknown';
   $('loginHead').textContent = setupMode ? 'Pocel · Thiết lập lần đầu' : 'Pocel · Đăng nhập';
   $('loginHint').textContent = setupMode ? 'Chưa có ai trong game. Tạo tài khoản admin đầu tiên (ngân hàng 1.000 chip, admin nhận 40).' : (auth.demo ? 'Chế độ thử: tài khoản chỉ có trong trình duyệt này.' : '');
   $('lbtn').textContent = setupMode ? 'Tạo admin' : 'Đăng nhập';
   $('watchRow').hidden = setupMode;
 }
+$('setupLink').onclick = () => {
+  setupMode = true; $('setupLink').hidden = true;
+  $('loginHead').textContent = 'Pocel · Thiết lập lần đầu';
+  $('loginHint').textContent = 'Chỉ dùng một lần khi chưa có ai trong game: tạo tài khoản admin đầu tiên (ngân hàng 1.000 chip, admin nhận 40).';
+  $('lbtn').textContent = 'Tạo admin'; $('watchRow').hidden = true;
+};
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault(); $('lerr').textContent = '';
   try {
